@@ -18231,6 +18231,7 @@ func (err UpdateTimeoutError) Unwrap() error {
 
 // Err* are used for checking error type with `errors.Is`
 var ErrUpdateTimeoutErrorTimeout = fmt.Errorf("UpdateTimeoutErrorTimeout")
+var ErrUpdateTimeoutErrorLoro = fmt.Errorf("UpdateTimeoutErrorLoro")
 
 // Variant structs
 type UpdateTimeoutErrorTimeout struct {
@@ -18250,6 +18251,25 @@ func (err UpdateTimeoutErrorTimeout) Error() string {
 
 func (self UpdateTimeoutErrorTimeout) Is(target error) bool {
 	return target == ErrUpdateTimeoutErrorTimeout
+}
+
+type UpdateTimeoutErrorLoro struct {
+	message string
+}
+
+func NewUpdateTimeoutErrorLoro() *UpdateTimeoutError {
+	return &UpdateTimeoutError{err: &UpdateTimeoutErrorLoro{}}
+}
+
+func (e UpdateTimeoutErrorLoro) destroy() {
+}
+
+func (err UpdateTimeoutErrorLoro) Error() string {
+	return fmt.Sprintf("Loro: %s", err.message)
+}
+
+func (self UpdateTimeoutErrorLoro) Is(target error) bool {
+	return target == ErrUpdateTimeoutErrorLoro
 }
 
 type FfiConverterUpdateTimeoutError struct{}
@@ -18275,6 +18295,8 @@ func (c FfiConverterUpdateTimeoutError) Read(reader io.Reader) *UpdateTimeoutErr
 	switch errorID {
 	case 1:
 		return &UpdateTimeoutError{&UpdateTimeoutErrorTimeout{message}}
+	case 2:
+		return &UpdateTimeoutError{&UpdateTimeoutErrorLoro{message}}
 	default:
 		panic(fmt.Sprintf("Unknown error code %d in FfiConverterUpdateTimeoutError.Read()", errorID))
 	}
@@ -18285,6 +18307,8 @@ func (c FfiConverterUpdateTimeoutError) Write(writer io.Writer, value *UpdateTim
 	switch variantValue := value.err.(type) {
 	case *UpdateTimeoutErrorTimeout:
 		writeInt32(writer, 1)
+	case *UpdateTimeoutErrorLoro:
+		writeInt32(writer, 2)
 	default:
 		_ = variantValue
 		panic(fmt.Sprintf("invalid error value `%v` in FfiConverterUpdateTimeoutError.Write", value))
@@ -18296,6 +18320,8 @@ type FfiDestroyerUpdateTimeoutError struct{}
 func (_ FfiDestroyerUpdateTimeoutError) Destroy(value *UpdateTimeoutError) {
 	switch variantValue := value.err.(type) {
 	case UpdateTimeoutErrorTimeout:
+		variantValue.destroy()
+	case UpdateTimeoutErrorLoro:
 		variantValue.destroy()
 	default:
 		_ = variantValue
