@@ -102,3 +102,16 @@ Ensure you use `--recursive` when you `git clone` this repository to pull in the
 You can get the version number from the [loro-ffi tags](https://github.com/loro-dev/loro-ffi/tags) page.
 
 This updates the `loro-ffi` submodule, `loro-go/Cargo.toml`, and the lockfile. Open a PR with the changes and CI will build the libraries and commit them after merge.
+
+## Building the libraries by hand
+
+`./scripts/generate.sh` builds the bindings and all five libraries locally with [cross](https://github.com/cross-rs/cross).
+
+Go 1.26.11 and 1.27.4 refuse to link a library that holds LLVM bitcode ([golang/go#83126](https://github.com/golang/go/issues/83126)), and the libraries cargo builds here do. If you build a library without `generate.sh`, strip it before you commit it, then check that Go accepts all five:
+
+```console
+./scripts/strip-lib.sh libs/x86_64-unknown-linux-musl/libloro.a
+./scripts/check-libs.sh
+```
+
+`strip-lib.sh` needs `llvm-objcopy`, `llvm-ar` and `llvm-readobj`, which `rustup component add llvm-tools` installs.

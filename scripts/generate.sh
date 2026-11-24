@@ -19,6 +19,8 @@ if ! command -v rustup &> /dev/null; then
     exit 1
 else
 	rustup target add $TARGETS
+	# llvm-objcopy, llvm-ar and llvm-readobj for strip-lib.sh
+	rustup component add llvm-tools
 fi
 
 echo "▸ Generate Go bindings"
@@ -44,4 +46,8 @@ for TARGET in $TARGETS; do
 
 	mkdir -p "${GO_FOLDER}/libs/${TARGET}"
 	cp "${RUST_FOLDER}/target/${TARGET}/release/${LIB_NAME}" "${GO_FOLDER}/libs/${TARGET}/${LIB_NAME}"
+	"$THIS_SCRIPT_DIR/strip-lib.sh" "${GO_FOLDER}/libs/${TARGET}/${LIB_NAME}"
 done
+
+echo "▸ Checking that Go accepts the libraries"
+"$THIS_SCRIPT_DIR/check-libs.sh"

@@ -10,18 +10,23 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - runner: ubuntu-24.04
-          - runner: ubuntu-24.04-arm
-          - runner: macos-15
-          - runner: macos-15-intel
+        runner:
+          - ubuntu-24.04
+          - ubuntu-24.04-arm
+          - macos-15
+          - macos-15-intel
+        # The oldest Go we support and the newest, since new releases add
+        # checks on what the prebuilt libraries may contain.
+        go:
+          - "1.24"
+          - stable
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-go@v5
         with:
-          go-version: "1.24"
+          go-version: ${{ matrix.go }}
 
       - name: Build
         run: go build ./...

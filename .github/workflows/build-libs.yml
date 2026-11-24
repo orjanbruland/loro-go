@@ -7,12 +7,14 @@ on:
       - "loro-go/**"
       - "loro-ffi/**"
       - "libs.go"
+      - "scripts/strip-lib.sh"
       - ".github/workflows/build-libs.yml"
   pull_request:
     paths:
       - "loro-go/**"
       - "loro-ffi/**"
       - "libs.go"
+      - "scripts/strip-lib.sh"
       - ".github/workflows/build-libs.yml"
 
 jobs:
@@ -31,6 +33,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
+          components: llvm-tools
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -47,6 +50,9 @@ jobs:
             --lib \
             --locked \
             --release
+
+      - name: Strip what Go refuses to link
+        run: scripts/strip-lib.sh loro-go/target/${{ matrix.target }}/release/libloro.a
 
       - uses: actions/upload-artifact@v4
         with:
@@ -69,6 +75,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
+          components: llvm-tools
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -88,6 +95,9 @@ jobs:
             --lib \
             --locked \
             --release
+
+      - name: Strip what Go refuses to link
+        run: scripts/strip-lib.sh loro-go/target/${{ matrix.target }}/release/libloro.a
 
       - uses: actions/upload-artifact@v4
         with:
@@ -109,6 +119,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
+          components: llvm-tools
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -130,6 +141,9 @@ jobs:
             --release 2>&1 | tee build.log
           echo "---- native-static-libs needed by libs.go cgo LDFLAGS ----"
           grep "native-static-libs:" build.log || true
+
+      - name: Strip what Go refuses to link
+        run: scripts/strip-lib.sh loro-go/target/${{ matrix.target }}/release/libloro.a
 
       - uses: actions/upload-artifact@v4
         with:
@@ -193,7 +207,7 @@ jobs:
 
       - uses: actions/setup-go@v5
         with:
-          go-version: "1.24"
+          go-version: stable
 
       - uses: actions/download-artifact@v4
         with:
