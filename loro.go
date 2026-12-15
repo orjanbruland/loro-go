@@ -1618,6 +1618,33 @@ func uniffiCheckChecksums() {
 	}
 	{
 		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
+			return C.uniffi_loro_ffi_checksum_method_lorodoc_try_attach()
+		})
+		if checksum != 38212 {
+			// If this happens try cleaning and rebuilding your project
+			panic("loro: uniffi_loro_ffi_checksum_method_lorodoc_try_attach: UniFFI API checksum mismatch")
+		}
+	}
+	{
+		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
+			return C.uniffi_loro_ffi_checksum_method_lorodoc_try_checkout_to_latest()
+		})
+		if checksum != 25421 {
+			// If this happens try cleaning and rebuilding your project
+			panic("loro: uniffi_loro_ffi_checksum_method_lorodoc_try_checkout_to_latest: UniFFI API checksum mismatch")
+		}
+	}
+	{
+		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
+			return C.uniffi_loro_ffi_checksum_method_lorodoc_try_delete_root_container()
+		})
+		if checksum != 57560 {
+			// If this happens try cleaning and rebuilding your project
+			panic("loro: uniffi_loro_ffi_checksum_method_lorodoc_try_delete_root_container: UniFFI API checksum mismatch")
+		}
+	}
+	{
+		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
 			return C.uniffi_loro_ffi_checksum_method_lorodoc_try_export_json_updates()
 		})
 		if checksum != 16562 {
@@ -1632,6 +1659,15 @@ func uniffiCheckChecksums() {
 		if checksum != 7325 {
 			// If this happens try cleaning and rebuilding your project
 			panic("loro: uniffi_loro_ffi_checksum_method_lorodoc_try_export_json_updates_without_peer_compression: UniFFI API checksum mismatch")
+		}
+	}
+	{
+		checksum := rustCall(func(_uniffiStatus *C.RustCallStatus) C.uint16_t {
+			return C.uniffi_loro_ffi_checksum_method_lorodoc_try_find_id_spans_between()
+		})
+		if checksum != 20759 {
+			// If this happens try cleaning and rebuilding your project
+			panic("loro: uniffi_loro_ffi_checksum_method_lorodoc_try_find_id_spans_between: UniFFI API checksum mismatch")
 		}
 	}
 	{
@@ -6519,6 +6555,8 @@ type LoroDocInterface interface {
 	// > Being `detached` implies that the `DocState` is not synchronized with the latest version of the `OpLog`.
 	// > In a detached state, the document is not editable, and any `import` operations will be
 	// > recorded in the `OpLog` without being applied to the `DocState`.
+	//
+	// Panics when the latest version cannot be checked out; use `try_attach` instead.
 	Attach()
 	// Check the correctness of the document state by comparing it with the state
 	// calculated by applying all the history.
@@ -6540,6 +6578,8 @@ type LoroDocInterface interface {
 	// > recorded in the `OpLog` without being applied to the `DocState`.
 	//
 	// This has the same effect as `attach`.
+	//
+	// Panics when the latest version cannot be checked out; use `try_checkout_to_latest` instead.
 	CheckoutToLatest()
 	// Clear the options of the next commit.
 	ClearNextCommitOptions()
@@ -6581,13 +6621,16 @@ type LoroDocInterface interface {
 	// Expand is used to specify the behavior of expanding when new text is inserted at the
 	// beginning or end of the style.
 	ConfigTextStyle(textStyle *StyleConfigMap)
-	// Delete all content from a root container and hide it from the document.
+	// Delete the visible content of a root container and of every container nested
+	// in it, and hide the root in this document.
 	//
-	// When a root container is empty and hidden:
-	// - It won't show up in `get_deep_value()` results
-	// - It won't be included in document snapshots
+	// The content is removed with ordinary deletion ops, so peers that import them see
+	// it removed too. Hiding is local to this document: the root is left out of
+	// `get_deep_value()` and, once cleared, of exported snapshots. History is not
+	// erased, so this is not a way to redact content.
 	//
-	// Only works on root containers (containers without parents).
+	// Does nothing for a container that is not a root or that the document does not
+	// have, and ignores other errors; use `try_delete_root_container` to see them.
 	DeleteRootContainer(cid ContainerId)
 	// Force the document enter the detached mode.
 	//
@@ -6652,6 +6695,9 @@ type LoroDocInterface interface {
 	ExportUpdates(vv *VersionVector) ([]byte, error)
 	ExportUpdatesInRange(spans []IdSpan) ([]byte, error)
 	// Find the operation id spans that between the `from` version and the `to` version.
+	//
+	// Panics when a version is not in this doc or is before its shallow root;
+	// use `try_find_id_spans_between` instead.
 	FindIdSpansBetween(from *Frontiers, to *Frontiers) VersionVectorDiff
 	// Duplicate the document with a different PeerID
 	//
@@ -6976,10 +7022,32 @@ type LoroDocInterface interface {
 	// * `ids` - The IDs of the Change to start the traversal from.
 	// * `f` - A mutable function that is called for each ancestor. It can return `ControlFlow::Break(())` to stop the traversal.
 	TravelChangeAncestors(ids []Id, f ChangeAncestorsTraveler) error
+	// Attach the document state to the latest known version, reporting failure as LoroError.
+	//
+	// On error the document stays detached at its current version and usable.
+	TryAttach() error
+	// Checkout the `DocState` to the latest version and attach it, reporting failure as LoroError.
+	//
+	// A detached import does not check ops against the state, so the `OpLog` can hold
+	// history the state rejects. Checking it out then fails, and the document stays
+	// detached at its current version and usable.
+	TryCheckoutToLatest() error
+	// Delete the visible content of a root container and of every container nested
+	// in it, and hide the root in this document, reporting failure as LoroError.
+	//
+	// All or nothing: on error the document is as before the call. Fails with
+	// `ArgErr` for a container that is not a root, `NotFoundError` for a mergeable
+	// container the document does not have, and `AutoCommitNotStarted` on a detached
+	// document without detached editing.
+	TryDeleteRootContainer(cid ContainerId) error
 	// Export JSON updates, reporting unreadable history as LoroError.
 	TryExportJsonUpdates(startVv *VersionVector, endVv *VersionVector) (string, error)
 	// Export JSON updates without peer compression, reporting unreadable history as LoroError.
 	TryExportJsonUpdatesWithoutPeerCompression(startVv *VersionVector, endVv *VersionVector) (string, error)
+	// Find the operation id spans between the `from` version and the `to` version,
+	// reporting unreadable history, a version that is not in this doc, or one before
+	// its shallow root as LoroError.
+	TryFindIdSpansBetween(from *Frontiers, to *Frontiers) (VersionVectorDiff, error)
 	// Try to get a [LoroCounter] by container id.
 	//
 	// Returns null if the container does not exist.
@@ -7045,6 +7113,8 @@ func (_self *LoroDoc) ApplyDiff(diff *DiffBatch) error {
 // > Being `detached` implies that the `DocState` is not synchronized with the latest version of the `OpLog`.
 // > In a detached state, the document is not editable, and any `import` operations will be
 // > recorded in the `OpLog` without being applied to the `DocState`.
+//
+// Panics when the latest version cannot be checked out; use `try_attach` instead.
 func (_self *LoroDoc) Attach() {
 	_pointer := _self.ffiObject.incrementPointer("*LoroDoc")
 	defer _self.ffiObject.decrementPointer()
@@ -7094,6 +7164,8 @@ func (_self *LoroDoc) Checkout(frontiers *Frontiers) error {
 // > recorded in the `OpLog` without being applied to the `DocState`.
 //
 // This has the same effect as `attach`.
+//
+// Panics when the latest version cannot be checked out; use `try_checkout_to_latest` instead.
 func (_self *LoroDoc) CheckoutToLatest() {
 	_pointer := _self.ffiObject.incrementPointer("*LoroDoc")
 	defer _self.ffiObject.decrementPointer()
@@ -7216,13 +7288,16 @@ func (_self *LoroDoc) ConfigTextStyle(textStyle *StyleConfigMap) {
 	})
 }
 
-// Delete all content from a root container and hide it from the document.
+// Delete the visible content of a root container and of every container nested
+// in it, and hide the root in this document.
 //
-// When a root container is empty and hidden:
-// - It won't show up in `get_deep_value()` results
-// - It won't be included in document snapshots
+// The content is removed with ordinary deletion ops, so peers that import them see
+// it removed too. Hiding is local to this document: the root is left out of
+// `get_deep_value()` and, once cleared, of exported snapshots. History is not
+// erased, so this is not a way to redact content.
 //
-// Only works on root containers (containers without parents).
+// Does nothing for a container that is not a root or that the document does not
+// have, and ignores other errors; use `try_delete_root_container` to see them.
 func (_self *LoroDoc) DeleteRootContainer(cid ContainerId) {
 	_pointer := _self.ffiObject.incrementPointer("*LoroDoc")
 	defer _self.ffiObject.decrementPointer()
@@ -7477,6 +7552,9 @@ func (_self *LoroDoc) ExportUpdatesInRange(spans []IdSpan) ([]byte, error) {
 }
 
 // Find the operation id spans that between the `from` version and the `to` version.
+//
+// Panics when a version is not in this doc or is before its shallow root;
+// use `try_find_id_spans_between` instead.
 func (_self *LoroDoc) FindIdSpansBetween(from *Frontiers, to *Frontiers) VersionVectorDiff {
 	_pointer := _self.ffiObject.incrementPointer("*LoroDoc")
 	defer _self.ffiObject.decrementPointer()
@@ -8372,6 +8450,54 @@ func (_self *LoroDoc) TravelChangeAncestors(ids []Id, f ChangeAncestorsTraveler)
 	return _uniffiErr.AsError()
 }
 
+// Attach the document state to the latest known version, reporting failure as LoroError.
+//
+// On error the document stays detached at its current version and usable.
+func (_self *LoroDoc) TryAttach() error {
+	_pointer := _self.ffiObject.incrementPointer("*LoroDoc")
+	defer _self.ffiObject.decrementPointer()
+	_, _uniffiErr := rustCallWithError[*LoroError](FfiConverterLoroError{}, func(_uniffiStatus *C.RustCallStatus) bool {
+		C.uniffi_loro_ffi_fn_method_lorodoc_try_attach(
+			_pointer, _uniffiStatus)
+		return false
+	})
+	return _uniffiErr.AsError()
+}
+
+// Checkout the `DocState` to the latest version and attach it, reporting failure as LoroError.
+//
+// A detached import does not check ops against the state, so the `OpLog` can hold
+// history the state rejects. Checking it out then fails, and the document stays
+// detached at its current version and usable.
+func (_self *LoroDoc) TryCheckoutToLatest() error {
+	_pointer := _self.ffiObject.incrementPointer("*LoroDoc")
+	defer _self.ffiObject.decrementPointer()
+	_, _uniffiErr := rustCallWithError[*LoroError](FfiConverterLoroError{}, func(_uniffiStatus *C.RustCallStatus) bool {
+		C.uniffi_loro_ffi_fn_method_lorodoc_try_checkout_to_latest(
+			_pointer, _uniffiStatus)
+		return false
+	})
+	return _uniffiErr.AsError()
+}
+
+// Delete the visible content of a root container and of every container nested
+// in it, and hide the root in this document, reporting failure as LoroError.
+//
+// All or nothing: on error the document is as before the call. Fails with
+// `ArgErr` for a container that is not a root, `NotFoundError` for a mergeable
+// container the document does not have, and `AutoCommitNotStarted` on a detached
+// document without detached editing.
+func (_self *LoroDoc) TryDeleteRootContainer(cid ContainerId) error {
+	_pointer := _self.ffiObject.incrementPointer("*LoroDoc")
+	defer _self.ffiObject.decrementPointer()
+	_, _uniffiErr := rustCallWithError[*LoroError](FfiConverterLoroError{}, func(_uniffiStatus *C.RustCallStatus) bool {
+		C.uniffi_loro_ffi_fn_method_lorodoc_try_delete_root_container(
+			_pointer, FfiConverterContainerIdINSTANCE.Lower(cid), _uniffiStatus)
+		return false
+	})
+	return _uniffiErr.AsError()
+}
+
 // Export JSON updates, reporting unreadable history as LoroError.
 func (_self *LoroDoc) TryExportJsonUpdates(startVv *VersionVector, endVv *VersionVector) (string, error) {
 	_pointer := _self.ffiObject.incrementPointer("*LoroDoc")
@@ -8405,6 +8531,26 @@ func (_self *LoroDoc) TryExportJsonUpdatesWithoutPeerCompression(startVv *Versio
 		return _uniffiDefaultValue, _uniffiErr
 	} else {
 		return FfiConverterStringINSTANCE.Lift(_uniffiRV), nil
+	}
+}
+
+// Find the operation id spans between the `from` version and the `to` version,
+// reporting unreadable history, a version that is not in this doc, or one before
+// its shallow root as LoroError.
+func (_self *LoroDoc) TryFindIdSpansBetween(from *Frontiers, to *Frontiers) (VersionVectorDiff, error) {
+	_pointer := _self.ffiObject.incrementPointer("*LoroDoc")
+	defer _self.ffiObject.decrementPointer()
+	_uniffiRV, _uniffiErr := rustCallWithError[*LoroError](FfiConverterLoroError{}, func(_uniffiStatus *C.RustCallStatus) RustBufferI {
+		return GoRustBuffer{
+			inner: C.uniffi_loro_ffi_fn_method_lorodoc_try_find_id_spans_between(
+				_pointer, FfiConverterFrontiersINSTANCE.Lower(from), FfiConverterFrontiersINSTANCE.Lower(to), _uniffiStatus),
+		}
+	})
+	if _uniffiErr != nil {
+		var _uniffiDefaultValue VersionVectorDiff
+		return _uniffiDefaultValue, _uniffiErr
+	} else {
+		return FfiConverterVersionVectorDiffINSTANCE.Lift(_uniffiRV), nil
 	}
 }
 
